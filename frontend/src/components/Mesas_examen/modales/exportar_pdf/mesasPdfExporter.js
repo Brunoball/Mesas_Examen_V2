@@ -73,11 +73,6 @@ const textoCorto = (valor, fallback = "-") => {
   return texto || fallback;
 };
 
-const formatearNotaExportacion = (valor) => {
-  const nota = Number(valor || 0);
-  return nota >= 1 && nota <= 10 ? String(nota) : "AUSENTE";
-};
-
 const textoCursoDivision = (curso, division) => {
   const partes = [curso, division].map((item) => String(item || "").trim()).filter(Boolean);
   return partes.length > 0 ? partes.join(" ") : "-";
@@ -230,7 +225,7 @@ const construirFilasGrupo = (grupo, formatoExportacion = FORMATOS_EXPORTACION.CO
           estudiante: "-",
           dni: "-",
           curso: "-",
-          nota: "-",
+          nota: "",
         });
         return;
       }
@@ -242,7 +237,7 @@ const construirFilasGrupo = (grupo, formatoExportacion = FORMATOS_EXPORTACION.CO
           estudiante: alumno ? textoCorto(alumno.estudiante || alumno.alumno, "Sin estudiante") : "Sin alumnos vinculados",
           dni: alumno ? textoCorto(alumno.dni) : "-",
           curso: alumno ? obtenerCursoAlumno(alumno) : "-",
-          nota: alumno ? formatearNotaExportacion(alumno.nota) : "-",
+          nota: "", // Planilla para completar a mano; no imprime resultados.
         });
       });
     });
@@ -253,7 +248,7 @@ const construirFilasGrupo = (grupo, formatoExportacion = FORMATOS_EXPORTACION.CO
     estudiante: "Sin alumnos vinculados",
     dni: "-",
     curso: "-",
-    nota: "-",
+    nota: "",
     docente: "Sin docente",
   }];
 };

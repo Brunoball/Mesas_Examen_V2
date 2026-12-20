@@ -39,6 +39,8 @@ function global_obtener_listas(): void
 
         $especialidad = [];
         try {
+            $tablaEspecialidad = $pdo->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'especialidad'")->fetchColumn();
+            if ($tablaEspecialidad) {
             $stmtEspecialidad = $pdo->query("
                 SELECT
                     id_especialidad AS id,
@@ -55,6 +57,7 @@ function global_obtener_listas(): void
                     'nombre' => (string)$row['nombre'],
                     'cupo' => $row['cupo'] === null ? null : (int)$row['cupo'],
                 ];
+            }
             }
         } catch (Throwable $e) {
             // Especialidad no debe romper los catálogos globales básicos.

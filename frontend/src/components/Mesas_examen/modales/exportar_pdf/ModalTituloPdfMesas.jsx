@@ -10,7 +10,7 @@ const OPCIONES_EXPORTACION = [
   {
     value: "completo",
     titulo: "Planilla completa",
-    descripcion: "Exporta el PDF como está ahora, incluyendo la columna Nota.",
+    descripcion: "Incluye la columna Nota vacía para completar a mano.",
   },
   {
     value: "sin_nota",

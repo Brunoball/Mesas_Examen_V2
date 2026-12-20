@@ -6,15 +6,55 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/env.php';
 
-function pdo_connect(string $host, string $name, string $user, string $pass): PDO
+function pdo_connect(string $host, string $name, string $user, string $pass, string $destino = 'TENANT'): PDO
 {
     $dsn = "mysql:host={$host};dbname={$name};charset=utf8mb4";
-
-    return new PDO($dsn, $user, $pass, [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+    $opciones = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-    ]);
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ];
+
+    // Presupuesto compartido por las aperturas de esta petición web.
+    static $restantes = 2;
+    $inicio = microtime(true);
+    $registrar = static function (string $estado, int $intento) use ($destino, $inicio): void {
+        $linea = sprintf("%s [pdo_2002] %s %s intento=%d ms=%.0f pid=%d",
+            date('Y-m-d H:i:s'), $destino, $estado, $intento,
+            (microtime(true) - $inicio) * 1000, getmypid());
+        if (!@error_log($linea . PHP_EOL, 3, __DIR__ . '/../logs/app.log')) {
+            error_log($linea);
+        }
+    };
+
+    for ($intento = 1; ; ++$intento) {
+        try {
+            $pdo = new PDO($dsn, $user, $pass, $opciones);
+        } catch (PDOException $e) {
+            $codigo = (int)($e->errorInfo[1] ?? $e->getCode());
+            $es2002 = $codigo === 2002 || strpos($e->getMessage(), '[2002]') !== false;
+            if (!$es2002 || stripos($e->getMessage(), 'Operation not permitted') === false) {
+                if ($intento > 1) {
+                    $registrar('otro_error', $intento);
+                }
+                throw $e;
+            }
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || $restantes <= 0
+                || microtime(true) - $inicio >= 0.7 || connection_aborted()) {
+                $registrar('fallo_final', $intento);
+                throw $e;
+            }
+
+            $registrar('reintento', $intento);
+            --$restantes;
+            usleep($intento === 1 ? mt_rand(120000, 220000) : mt_rand(300000, 480000));
+            continue;
+        }
+        if ($intento > 1) {
+            $registrar('recuperada', $intento);
+        }
+        return $pdo;
+    }
 }
 
 /**
@@ -33,7 +73,7 @@ function master_db(): PDO
     $user = env_value('MASTER_DB_USER', env_value('DB_USER', 'root')) ?? 'root';
     $pass = env_value('MASTER_DB_PASS', env_value('DB_PASS', '')) ?? '';
 
-    $pdo = pdo_connect($host, $name, $user, $pass);
+    $pdo = pdo_connect($host, $name, $user, $pass, 'MASTER');
     return $pdo;
 }
 

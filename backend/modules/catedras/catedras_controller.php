@@ -39,8 +39,8 @@ function catedras_columna_existe(PDO $pdo, string $tabla, string $columna): bool
     }
 
     try {
-        $stmt = $pdo->prepare("SHOW COLUMNS FROM `{$tabla}` LIKE :columna");
-        $stmt->execute([':columna' => $columna]);
+        $stmt = $pdo->prepare("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :tabla AND COLUMN_NAME = :columna");
+        $stmt->execute([':tabla' => $tabla, ':columna' => $columna]);
         return (bool)$stmt->fetch(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
         if (function_exists('log_error')) {
@@ -59,58 +59,11 @@ function catedras_usar_columna_llamado_mesa(?bool $valor = null): bool
     return $usar;
 }
 
-/**
- * Intenta habilitar la columna persistente llamado_mesa sin romper la pantalla.
- * Si el ALTER falla, el sistema sigue funcionando usando catedras.id_docente
- * como fuente del docente elegido para llamar.
- */
+/** Detecta la columna existente sin modificar datos ni estructura. */
 function catedras_asegurar_columna_llamado_mesa(PDO $pdo): bool
 {
-    try {
-        if (!catedras_columna_existe($pdo, 'catedras_docentes', 'llamado_mesa')) {
-            try {
-                $pdo->exec("ALTER TABLE catedras_docentes ADD COLUMN llamado_mesa TINYINT(1) NOT NULL DEFAULT 0 AFTER activo");
-            } catch (Throwable $e) {
-                if (function_exists('log_error')) {
-                    log_error($e, 'catedras_asegurar_columna_llamado_mesa_alter');
-                }
-            }
-        }
-
-        $existe = catedras_columna_existe($pdo, 'catedras_docentes', 'llamado_mesa');
-        catedras_usar_columna_llamado_mesa($existe);
-
-        if ($existe) {
-            // Migración suave: si ya había un docente efectivo guardado en catedras.id_docente,
-            // lo marcamos como llamado solamente cuando la cátedra todavía no tiene ninguna marca.
-            $pdo->exec("
-                UPDATE catedras_docentes cd
-                INNER JOIN catedras cat
-                    ON cat.id_catedra = cd.id_catedra
-                   AND cat.id_docente = cd.id_docente
-                LEFT JOIN (
-                    SELECT id_catedra
-                    FROM catedras_docentes
-                    WHERE activo = 1
-                      AND llamado_mesa = 1
-                    GROUP BY id_catedra
-                ) marcadas
-                    ON marcadas.id_catedra = cd.id_catedra
-                SET cd.llamado_mesa = 1
-                WHERE cd.activo = 1
-                  AND cat.id_docente IS NOT NULL
-                  AND marcadas.id_catedra IS NULL
-            ");
-        }
-
-        return $existe;
-    } catch (Throwable $e) {
-        if (function_exists('log_error')) {
-            log_error($e, 'catedras_asegurar_columna_llamado_mesa');
-        }
-        catedras_usar_columna_llamado_mesa(false);
-        return false;
-    }
+    $existe = catedras_columna_existe($pdo, 'catedras_docentes', 'llamado_mesa');
+    return catedras_usar_columna_llamado_mesa($existe);
 }
 
 function catedras_paginacion(): array
