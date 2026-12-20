@@ -15,8 +15,14 @@ function pdo_connect(string $host, string $name, string $user, string $pass, str
         PDO::ATTR_EMULATE_PREPARES => false,
     ];
 
-    // Presupuesto compartido por las aperturas de esta petición web.
-    static $restantes = 2;
+    // V3: hasta cuatro reintentos entre MASTER y TENANT en toda la petición.
+    // Solo repetimos new PDO. Nunca se reenvía el cuerpo ni se repite una consulta.
+    static $restantes = 4;
+    static $limite = null;
+    $metodo = $_SERVER['REQUEST_METHOD'] ?? '';
+    $permitido = in_array($metodo, ['GET', 'POST'], true);
+    $pausas = [[120000, 220000], [300000, 480000], [500000, 700000], [800000, 1000000]];
+    $inicioApertura = hrtime(true);
     $inicio = microtime(true);
     $registrar = static function (string $estado, int $intento) use ($destino, $inicio): void {
         $linea = sprintf("%s [pdo_2002] %s %s intento=%d ms=%.0f pid=%d",
@@ -39,15 +45,29 @@ function pdo_connect(string $host, string $name, string $user, string $pass, str
                 }
                 throw $e;
             }
-            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || $restantes <= 0
-                || microtime(true) - $inicio >= 0.7 || connection_aborted()) {
+            // Plazo compartido desde la primera apertura fallida. Una llamada
+            // al controlador que ya empezó puede finalizar después del plazo.
+            if ($limite === null) {
+                $limite = $inicioApertura + 2500000000;
+            }
+            if (!$permitido || $restantes <= 0 || connection_aborted()) {
+                $registrar('fallo_final', $intento);
+                throw $e;
+            }
+            [$minimo, $maximo] = $pausas[4 - $restantes];
+            $espera = mt_rand($minimo, $maximo);
+            if (hrtime(true) + $espera * 1000 >= $limite) {
                 $registrar('fallo_final', $intento);
                 throw $e;
             }
 
             $registrar('reintento', $intento);
             --$restantes;
-            usleep($intento === 1 ? mt_rand(120000, 220000) : mt_rand(300000, 480000));
+            usleep($espera);
+            if (hrtime(true) >= $limite || connection_aborted()) {
+                $registrar('fallo_final', $intento);
+                throw $e;
+            }
             continue;
         }
         if ($intento > 1) {
